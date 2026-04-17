@@ -1,0 +1,78 @@
+name: Diagnostic Request
+description: Request automated diagnostics for this repository
+title: "[diag] "
+labels:
+  - diag/pending
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please provide the minimum information needed for automated diagnostics.
+        Do not paste production secrets into this issue.
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Select the environment where the issue happened
+      options:
+        - dev
+        - test
+        - prod
+    validations:
+      required: true
+
+  - type: input
+    id: time_range
+    attributes:
+      label: Time Range
+      description: "Example: 2026-04-17 10:20 ~ 10:35 UTC+7"
+      placeholder: "2026-04-17 10:20 ~ 10:35 UTC+7"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: identifier_type
+    attributes:
+      label: Identifier Type
+      options:
+        - trace_id
+        - request_id
+        - user_id
+        - order_id
+        - none
+    validations:
+      required: true
+
+  - type: input
+    id: identifier_value
+    attributes:
+      label: Identifier Value
+      description: Leave empty only if Identifier Type is none
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - sev4
+        - sev3
+        - sev2
+        - sev1
+    validations:
+      required: true
+
+  - type: textarea
+    id: symptom
+    attributes:
+      label: Symptom
+      description: Describe the observed behavior and impact
+      placeholder: "Example: POST /api/orders returned 500 for three users"
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra_context
+    attributes:
+      label: Extra Context
+      description: Optional links, screenshots, rollout info, or related PRs

@@ -1,0 +1,13 @@
+.DS_Store
+.idea/
+.vscode/
+
+bin/
+dist/
+coverage/
+
+node_modules/
+web/.svelte-kit/
+web/package-lock.json
+internal/ui/static/*
+!internal/ui/static/.keep

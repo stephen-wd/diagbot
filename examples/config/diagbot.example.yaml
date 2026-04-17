@@ -1,0 +1,102 @@
+version: 1
+
+global:
+  github:
+    app_id: 123456
+    webhook:
+      expected_events:
+        - issues
+        - issue_comment
+        - installation_repositories
+    labels:
+      pending: "diag/pending"
+      needs_info: "diag/needs-info"
+      collecting: "diag/collecting"
+      analyzed: "diag/analyzed"
+      manual_review: "diag/manual-review"
+      failed: "diag/failed"
+    bot_comment_marker: "<!-- diagbot:summary-comment -->"
+  parsing:
+    mode: rule_first
+    ai_fallback_enabled: true
+    ai_confidence_threshold: 0.80
+    max_lookback_days: 7
+    allow_ai_to_decide_prod_collection: false
+
+repos:
+  - org: acme
+    repo: order-service
+    enabled: true
+    default_project: order-service
+    parser_contract: v1
+    issue_form:
+      accepted_titles:
+        - "[diag]"
+      field_aliases:
+        environment:
+          - "Environment"
+          - "Env"
+        time_range:
+          - "Time Range"
+        identifier_type:
+          - "Identifier Type"
+        identifier_value:
+          - "Identifier Value"
+        severity:
+          - "Severity"
+        symptom:
+          - "Symptom"
+        extra_context:
+          - "Extra Context"
+    commands:
+      enabled:
+        - status
+        - rerun
+        - summarize
+    authorization:
+      prod_allowed_teams:
+        - sre
+        - team-order-leads
+
+projects:
+  - key: order-service
+    display_name: Order Service
+    repo_bindings:
+      - org: acme
+        repo: order-service
+        mode: primary
+    environments:
+      dev:
+        source_ref: loki-order-dev
+        approval_policy: auto
+      test:
+        source_ref: loki-order-test
+        approval_policy: auto
+      prod:
+        source_ref: loki-order-prod
+        approval_policy: team-approval
+        llm_allowed: false
+
+log_sources:
+  - ref: loki-order-dev
+    type: loki
+    selector_template: '{service_name="order-service",deployment_environment_name="dev"}'
+    timeout_seconds: 20
+    max_lines: 2000
+
+  - ref: loki-order-test
+    type: loki
+    selector_template: '{service_name="order-service",deployment_environment_name="test"}'
+    timeout_seconds: 20
+    max_lines: 2000
+
+  - ref: loki-order-prod
+    type: loki
+    selector_template: '{service_name="order-service",deployment_environment_name="prod"}'
+    timeout_seconds: 15
+    max_lines: 1000
+
+policies:
+  retention:
+    raw_artifact_days: 7
+    redacted_artifact_days: 30
