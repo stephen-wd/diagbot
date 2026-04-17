@@ -6,7 +6,7 @@ WEB_DIR := web
 EMBED_DIR := internal/ui/static
 GO_PACKAGES := ./...
 
-.PHONY: help web-install web-dev web-build dev-ui dev-api run build test fmt clean clean-ui
+.PHONY: help web-install web-dev web-build dev-ui dev-api run build test fmt clean clean-ui clean-data
 
 help:
 	@printf "\nDiagBot targets\n\n"
@@ -20,6 +20,7 @@ help:
 	@printf "  make test         Run Go tests\n"
 	@printf "  make fmt          Format Go files with gofmt\n"
 	@printf "  make clean-ui     Remove generated embedded UI assets\n"
+	@printf "  make clean-data   Remove local persisted application state\n"
 	@printf "  make clean        Remove build outputs and generated UI assets\n\n"
 
 web-install:
@@ -52,5 +53,8 @@ fmt:
 clean-ui:
 	find $(EMBED_DIR) -mindepth 1 ! -name '.keep' -exec rm -rf {} +
 
-clean: clean-ui
+clean-data:
+	rm -rf .data
+
+clean: clean-ui clean-data
 	rm -rf $(BIN_DIR)

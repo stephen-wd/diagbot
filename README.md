@@ -38,6 +38,7 @@ Useful env vars:
 
 ```bash
 ADDR=:8080
+DATA_FILE=.data/diagbot.json
 GITHUB_WEBHOOK_SECRET=replace-me
 FRONTEND_ORIGIN=http://localhost:5173
 ```
@@ -61,7 +62,10 @@ make web-install
 make dev-ui
 make test
 make build
+make clean-data
 ```
+
+By default the Go service persists issue, run, approval, and webhook state to `DATA_FILE`. For local resets, use `make clean-data`.
 
 ## Frontend
 

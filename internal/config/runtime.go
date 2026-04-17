@@ -7,6 +7,7 @@ import (
 
 type Runtime struct {
 	Addr                string
+	DataFile            string
 	GitHubWebhookSecret string
 	FrontendOrigin      string
 }
@@ -14,6 +15,7 @@ type Runtime struct {
 func FromEnv() Runtime {
 	return Runtime{
 		Addr:                firstNonEmpty(os.Getenv("ADDR"), ":8080"),
+		DataFile:            firstNonEmpty(os.Getenv("DATA_FILE"), ".data/diagbot.json"),
 		GitHubWebhookSecret: os.Getenv("GITHUB_WEBHOOK_SECRET"),
 		FrontendOrigin:      firstNonEmpty(os.Getenv("FRONTEND_ORIGIN"), "http://localhost:5173"),
 	}

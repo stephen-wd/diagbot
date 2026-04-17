@@ -11,7 +11,11 @@ import (
 
 func main() {
 	cfg := config.FromEnv()
-	srv := api.NewServer(cfg, store.NewMemoryStore())
+	mem, err := store.OpenJSONStore(cfg.DataFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := api.NewServer(cfg, mem)
 
 	log.Printf("diagbot api listening on %s", cfg.Addr)
 	if err := http.ListenAndServe(cfg.Addr, srv.Handler()); err != nil {

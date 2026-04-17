@@ -5,6 +5,7 @@
 bin/
 dist/
 coverage/
+.data/
 
 node_modules/
 web/.svelte-kit/

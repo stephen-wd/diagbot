@@ -1,6 +1,10 @@
 package store
 
 import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +16,7 @@ import (
 
 type MemoryStore struct {
 	mu          sync.RWMutex
+	dataFile    string
 	issues      []domain.IssueSummary
 	runs        []domain.RunSummary
 	approvals   []domain.ApprovalSummary
@@ -20,6 +25,19 @@ type MemoryStore struct {
 	nextIssueID int64
 	nextRunID   int64
 }
+
+type snapshot struct {
+	Issues      []domain.IssueSummary     `json:"issues"`
+	Runs        []domain.RunSummary       `json:"runs"`
+	Approvals   []domain.ApprovalSummary  `json:"approvals"`
+	Recent      []domain.WebhookEventView `json:"recent"`
+	Config      domain.ConfigSummary      `json:"config"`
+	NextIssueID int64                     `json:"nextIssueId"`
+	NextRunID   int64                     `json:"nextRunId"`
+}
+
+var ErrNotFound = errors.New("not found")
+var ErrAlreadyDecided = errors.New("already decided")
 
 func NewMemoryStore() *MemoryStore {
 	now := time.Now()
@@ -103,6 +121,35 @@ func NewMemoryStore() *MemoryStore {
 	}
 }
 
+func OpenJSONStore(dataFile string) (*MemoryStore, error) {
+	store := NewMemoryStore()
+	store.dataFile = strings.TrimSpace(dataFile)
+	if store.dataFile == "" {
+		return store, nil
+	}
+
+	body, err := os.ReadFile(store.dataFile)
+	switch {
+	case err == nil:
+		if len(body) == 0 {
+			return store, nil
+		}
+		var state snapshot
+		if err := json.Unmarshal(body, &state); err != nil {
+			return nil, err
+		}
+		store.applySnapshot(state)
+		return store, nil
+	case errors.Is(err, os.ErrNotExist):
+		if err := store.persist(); err != nil {
+			return nil, err
+		}
+		return store, nil
+	default:
+		return nil, err
+	}
+}
+
 func (s *MemoryStore) Dashboard() domain.DashboardResponse {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -140,7 +187,7 @@ func (s *MemoryStore) Approvals() []domain.ApprovalSummary {
 	return append([]domain.ApprovalSummary(nil), s.approvals...)
 }
 
-func (s *MemoryStore) ApproveApproval(id int64, actor, note string) (domain.ApprovalSummary, bool) {
+func (s *MemoryStore) ApproveApproval(id int64, actor, note string) (domain.ApprovalSummary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -150,7 +197,7 @@ func (s *MemoryStore) ApproveApproval(id int64, actor, note string) (domain.Appr
 			continue
 		}
 		if approval.Status != "pending" {
-			return *approval, false
+			return *approval, ErrAlreadyDecided
 		}
 
 		now := time.Now().Format(time.RFC3339)
@@ -160,13 +207,16 @@ func (s *MemoryStore) ApproveApproval(id int64, actor, note string) (domain.Appr
 		approval.DecisionAt = now
 
 		s.transitionIssueAndRunForApproval(approval.IssueRef, true, now)
-		return *approval, true
+		if err := s.persistLocked(); err != nil {
+			return domain.ApprovalSummary{}, err
+		}
+		return *approval, nil
 	}
 
-	return domain.ApprovalSummary{}, false
+	return domain.ApprovalSummary{}, ErrNotFound
 }
 
-func (s *MemoryStore) RejectApproval(id int64, actor, note string) (domain.ApprovalSummary, bool) {
+func (s *MemoryStore) RejectApproval(id int64, actor, note string) (domain.ApprovalSummary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -176,7 +226,7 @@ func (s *MemoryStore) RejectApproval(id int64, actor, note string) (domain.Appro
 			continue
 		}
 		if approval.Status != "pending" {
-			return *approval, false
+			return *approval, ErrAlreadyDecided
 		}
 
 		now := time.Now().Format(time.RFC3339)
@@ -186,13 +236,16 @@ func (s *MemoryStore) RejectApproval(id int64, actor, note string) (domain.Appro
 		approval.DecisionAt = now
 
 		s.transitionIssueAndRunForApproval(approval.IssueRef, false, now)
-		return *approval, true
+		if err := s.persistLocked(); err != nil {
+			return domain.ApprovalSummary{}, err
+		}
+		return *approval, nil
 	}
 
-	return domain.ApprovalSummary{}, false
+	return domain.ApprovalSummary{}, ErrNotFound
 }
 
-func (s *MemoryStore) RecordWebhook(event gh.WebhookEvent, project, environment, severity string) {
+func (s *MemoryStore) RecordWebhook(event gh.WebhookEvent, project, environment, severity string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -246,7 +299,7 @@ func (s *MemoryStore) RecordWebhook(event gh.WebhookEvent, project, environment,
 				CreatedAt:     now,
 			}}, s.approvals...)
 		}
-		return
+		return s.persistLocked()
 	}
 
 	if event.EventName == "issue_comment" && event.Action == "created" {
@@ -261,6 +314,7 @@ func (s *MemoryStore) RecordWebhook(event gh.WebhookEvent, project, environment,
 		}}, s.runs...)
 		s.nextRunID++
 	}
+	return s.persistLocked()
 }
 
 func (s *MemoryStore) transitionIssueAndRunForApproval(issueRef string, approved bool, now string) {
@@ -326,4 +380,63 @@ func approvalStatusForEnvironment(environment string) string {
 		return "pending"
 	}
 	return "not_required"
+}
+
+func (s *MemoryStore) persist() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.persistSnapshot(s.snapshotLocked())
+}
+
+func (s *MemoryStore) persistLocked() error {
+	return s.persistSnapshot(s.snapshotLocked())
+}
+
+func (s *MemoryStore) persistSnapshot(state snapshot) error {
+	if s.dataFile == "" {
+		return nil
+	}
+
+	if err := os.MkdirAll(filepath.Dir(s.dataFile), 0o755); err != nil {
+		return err
+	}
+
+	body, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	tmp := s.dataFile + ".tmp"
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.dataFile)
+}
+
+func (s *MemoryStore) snapshotLocked() snapshot {
+	return snapshot{
+		Issues:      append([]domain.IssueSummary(nil), s.issues...),
+		Runs:        append([]domain.RunSummary(nil), s.runs...),
+		Approvals:   append([]domain.ApprovalSummary(nil), s.approvals...),
+		Recent:      append([]domain.WebhookEventView(nil), s.recent...),
+		Config:      s.config,
+		NextIssueID: s.nextIssueID,
+		NextRunID:   s.nextRunID,
+	}
+}
+
+func (s *MemoryStore) applySnapshot(state snapshot) {
+	s.issues = append([]domain.IssueSummary(nil), state.Issues...)
+	s.runs = append([]domain.RunSummary(nil), state.Runs...)
+	s.approvals = append([]domain.ApprovalSummary(nil), state.Approvals...)
+	s.recent = append([]domain.WebhookEventView(nil), state.Recent...)
+	s.config = state.Config
+	s.nextIssueID = state.NextIssueID
+	s.nextRunID = state.NextRunID
+	if s.nextIssueID == 0 {
+		s.nextIssueID = int64(len(s.issues) + 1)
+	}
+	if s.nextRunID == 0 {
+		s.nextRunID = 1000 + int64(len(s.runs)) + 1
+	}
 }

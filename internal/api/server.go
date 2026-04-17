@@ -138,7 +138,10 @@ func (s *Server) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.store.RecordWebhook(event, project, environment, severity)
+	if err := s.store.RecordWebhook(event, project, environment, severity); err != nil {
+		http.Error(w, "failed to persist webhook state", http.StatusInternalServerError)
+		return
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"status":      "accepted",
 		"event":       fmt.Sprintf("%s.%s", event.EventName, event.Action),
@@ -190,14 +193,17 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request, 
 	}
 
 	var approval domain.ApprovalSummary
-	var ok bool
 	if approved {
-		approval, ok = s.store.ApproveApproval(id, req.Actor, req.Note)
+		approval, err = s.store.ApproveApproval(id, req.Actor, req.Note)
 	} else {
-		approval, ok = s.store.RejectApproval(id, req.Actor, req.Note)
+		approval, err = s.store.RejectApproval(id, req.Actor, req.Note)
 	}
-	if !ok {
-		http.Error(w, "approval not found or already decided", http.StatusNotFound)
+	if err != nil {
+		if err == store.ErrNotFound || err == store.ErrAlreadyDecided {
+			http.Error(w, "approval not found or already decided", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "failed to persist approval decision", http.StatusInternalServerError)
 		return
 	}
 
