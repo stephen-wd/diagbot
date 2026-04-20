@@ -4,7 +4,8 @@ const config = {
 	kit: {
 		adapter: adapter({
 			pages: '../internal/ui/static',
-			assets: '../internal/ui/static'
+			assets: '../internal/ui/static',
+			fallback: '200.html'
 		})
 	}
 };

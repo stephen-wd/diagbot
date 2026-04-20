@@ -11,20 +11,25 @@ import (
 )
 
 type WebhookEvent struct {
-	DeliveryID     string
-	EventName      string
-	Action         string
-	InstallationID int64
-	OrgName        string
-	RepoName       string
-	IssueNumber    int64
-	GitHubIssueID  int64
-	Title          string
-	Body           string
-	SenderLogin    string
-	CommentID      int64
-	CommentBody    string
-	IsPullRequest  bool
+	DeliveryID               string
+	EventName                string
+	Action                   string
+	InstallationID           int64
+	OrgName                  string
+	RepoName                 string
+	IssueNumber              int64
+	GitHubIssueID            int64
+	Title                    string
+	Body                     string
+	IssueCreatedAt           string
+	SenderLogin              string
+	CommentID                int64
+	CommentBody              string
+	CommentAuthorLogin       string
+	CommentAuthorAssociation string
+	CommentCreatedAt         string
+	CommentUpdatedAt         string
+	IsPullRequest            bool
 }
 
 type basePayload struct {
@@ -50,6 +55,7 @@ type issuesPayload struct {
 		Number      int64  `json:"number"`
 		Title       string `json:"title"`
 		Body        string `json:"body"`
+		CreatedAt   string `json:"created_at"`
 		PullRequest *struct {
 			URL string `json:"url"`
 		} `json:"pull_request"`
@@ -63,13 +69,20 @@ type issueCommentPayload struct {
 		Number      int64  `json:"number"`
 		Title       string `json:"title"`
 		Body        string `json:"body"`
+		CreatedAt   string `json:"created_at"`
 		PullRequest *struct {
 			URL string `json:"url"`
 		} `json:"pull_request"`
 	} `json:"issue"`
 	Comment struct {
-		ID   int64  `json:"id"`
-		Body string `json:"body"`
+		ID                int64  `json:"id"`
+		Body              string `json:"body"`
+		CreatedAt         string `json:"created_at"`
+		UpdatedAt         string `json:"updated_at"`
+		AuthorAssociation string `json:"author_association"`
+		User              struct {
+			Login string `json:"login"`
+		} `json:"user"`
 	} `json:"comment"`
 }
 
@@ -108,6 +121,7 @@ func ParseWebhook(eventName, deliveryID string, payload []byte) (WebhookEvent, e
 			GitHubIssueID:  parsed.Issue.ID,
 			Title:          parsed.Issue.Title,
 			Body:           parsed.Issue.Body,
+			IssueCreatedAt: parsed.Issue.CreatedAt,
 			SenderLogin:    parsed.Sender.Login,
 			IsPullRequest:  parsed.Issue.PullRequest != nil,
 		}, nil
@@ -117,20 +131,25 @@ func ParseWebhook(eventName, deliveryID string, payload []byte) (WebhookEvent, e
 			return WebhookEvent{}, fmt.Errorf("decode issue_comment payload: %w", err)
 		}
 		return WebhookEvent{
-			DeliveryID:     deliveryID,
-			EventName:      eventName,
-			Action:         parsed.Action,
-			InstallationID: parsed.Installation.ID,
-			OrgName:        parsed.Repository.Owner.Login,
-			RepoName:       parsed.Repository.Name,
-			IssueNumber:    parsed.Issue.Number,
-			GitHubIssueID:  parsed.Issue.ID,
-			Title:          parsed.Issue.Title,
-			Body:           parsed.Issue.Body,
-			SenderLogin:    parsed.Sender.Login,
-			CommentID:      parsed.Comment.ID,
-			CommentBody:    parsed.Comment.Body,
-			IsPullRequest:  parsed.Issue.PullRequest != nil,
+			DeliveryID:               deliveryID,
+			EventName:                eventName,
+			Action:                   parsed.Action,
+			InstallationID:           parsed.Installation.ID,
+			OrgName:                  parsed.Repository.Owner.Login,
+			RepoName:                 parsed.Repository.Name,
+			IssueNumber:              parsed.Issue.Number,
+			GitHubIssueID:            parsed.Issue.ID,
+			Title:                    parsed.Issue.Title,
+			Body:                     parsed.Issue.Body,
+			IssueCreatedAt:           parsed.Issue.CreatedAt,
+			SenderLogin:              parsed.Sender.Login,
+			CommentID:                parsed.Comment.ID,
+			CommentBody:              parsed.Comment.Body,
+			CommentAuthorLogin:       parsed.Comment.User.Login,
+			CommentAuthorAssociation: parsed.Comment.AuthorAssociation,
+			CommentCreatedAt:         parsed.Comment.CreatedAt,
+			CommentUpdatedAt:         parsed.Comment.UpdatedAt,
+			IsPullRequest:            parsed.Issue.PullRequest != nil,
 		}, nil
 	default:
 		return WebhookEvent{}, errors.New("unsupported event")

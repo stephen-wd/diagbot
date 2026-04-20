@@ -4,6 +4,22 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
+type AuthProviders struct {
+	System bool `json:"system"`
+	Google bool `json:"google"`
+}
+
+type AuthStatusResponse struct {
+	Authenticated bool          `json:"authenticated"`
+	Username      string        `json:"username,omitempty"`
+	Providers     AuthProviders `json:"providers"`
+}
+
+type SystemLoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 type DashboardStats struct {
 	Repositories      int `json:"repositories"`
 	OpenIssues        int `json:"openIssues"`
@@ -19,17 +35,21 @@ type ConfigSummary struct {
 }
 
 type IssueSummary struct {
-	ID          int64  `json:"id"`
-	Org         string `json:"org"`
-	Repo        string `json:"repo"`
-	Number      int64  `json:"number"`
-	Title       string `json:"title"`
-	Project     string `json:"project"`
-	Environment string `json:"environment"`
-	Severity    string `json:"severity"`
-	Status      string `json:"status"`
-	OpenedBy    string `json:"openedBy"`
-	UpdatedAt   string `json:"updatedAt"`
+	ID             int64  `json:"id"`
+	InstallationID int64  `json:"installationId,omitempty"`
+	Org            string `json:"org"`
+	Repo           string `json:"repo"`
+	Number         int64  `json:"number"`
+	Title          string `json:"title"`
+	Body           string `json:"body,omitempty"`
+	CreatedAt      string `json:"createdAt,omitempty"`
+	Project        string `json:"project"`
+	Environment    string `json:"environment"`
+	Severity       string `json:"severity"`
+	Status         string `json:"status"`
+	OpenedBy       string `json:"openedBy"`
+	UpdatedAt      string `json:"updatedAt"`
+	EvidenceCount  int    `json:"evidenceCount"`
 }
 
 func (i IssueSummary) Reference() string {
@@ -67,6 +87,34 @@ type DashboardResponse struct {
 	Recent    []WebhookEventView `json:"recent"`
 }
 
+type EvidenceSummary struct {
+	ID           int64    `json:"id"`
+	IssueRef     string   `json:"issueRef,omitempty"`
+	SourceRef    string   `json:"sourceRef"`
+	SourceType   string   `json:"sourceType"`
+	Query        string   `json:"query"`
+	StartAt      string   `json:"startAt"`
+	EndAt        string   `json:"endAt"`
+	LineCount    int      `json:"lineCount"`
+	SampleLines  []string `json:"sampleLines"`
+	ArtifactPath string   `json:"artifactPath,omitempty"`
+	ArtifactURL  string   `json:"artifactUrl,omitempty"`
+	ArtifactSize int64    `json:"artifactSize,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+	Findings     []string `json:"findings,omitempty"`
+	NextSteps    []string `json:"nextSteps,omitempty"`
+	Truncated    bool     `json:"truncated"`
+	Status       string   `json:"status"`
+	Error        string   `json:"error,omitempty"`
+	CapturedAt   string   `json:"capturedAt"`
+}
+
+type IssueDetailResponse struct {
+	Issue     IssueSummary      `json:"issue"`
+	Evidence  []EvidenceSummary `json:"evidence"`
+	SystemURL string            `json:"systemUrl,omitempty"`
+}
+
 type WebhookEventView struct {
 	DeliveryID string `json:"deliveryId"`
 	EventName  string `json:"eventName"`
@@ -88,20 +136,101 @@ type IssueFields struct {
 }
 
 type ParseResult struct {
-	Fields          IssueFields `json:"fields"`
-	MissingFields   []string    `json:"missingFields"`
-	Confidence      float64     `json:"confidence"`
-	NeedsAIFallback bool        `json:"needsAIFallback"`
+	Fields                 IssueFields `json:"fields"`
+	IssueType              string      `json:"issueType"`
+	NeedsDiagnosticContext bool        `json:"needsDiagnosticContext"`
+	MissingFields          []string    `json:"missingFields"`
+	DefaultsApplied        []string    `json:"defaultsApplied,omitempty"`
+	Confidence             float64     `json:"confidence"`
+	NeedsAIFallback        bool        `json:"needsAIFallback"`
+}
+
+type IssueCommentInput struct {
+	AuthorLogin       string `json:"authorLogin,omitempty"`
+	AuthorAssociation string `json:"authorAssociation,omitempty"`
+	CreatedAt         string `json:"createdAt,omitempty"`
+	UpdatedAt         string `json:"updatedAt,omitempty"`
+	Body              string `json:"body"`
 }
 
 type ParseIssueRequest struct {
-	Title          string `json:"title"`
-	Body           string `json:"body"`
-	DefaultProject string `json:"defaultProject"`
+	Org            string              `json:"org"`
+	Repo           string              `json:"repo"`
+	Title          string              `json:"title"`
+	Body           string              `json:"body"`
+	CommentItems   []IssueCommentInput `json:"commentItems,omitempty"`
+	DefaultProject string              `json:"defaultProject"`
+	CreatedAt      string              `json:"createdAt,omitempty"`
+	ImageURLs      []string            `json:"imageUrls,omitempty"`
 }
 
 type ParseIssueResponse struct {
 	Result ParseResult `json:"result"`
+}
+
+type DiagnosticPreviewRequest struct {
+	Org            string              `json:"org"`
+	Repo           string              `json:"repo"`
+	Title          string              `json:"title"`
+	Body           string              `json:"body"`
+	CommentItems   []IssueCommentInput `json:"commentItems,omitempty"`
+	DefaultProject string              `json:"defaultProject"`
+	CreatedAt      string              `json:"createdAt,omitempty"`
+	ImageURLs      []string            `json:"imageUrls,omitempty"`
+}
+
+type DiagnosticPreviewResponse struct {
+	Project                string   `json:"project"`
+	Environment            string   `json:"environment"`
+	IssueType              string   `json:"issueType"`
+	NeedsDiagnosticContext bool     `json:"needsDiagnosticContext"`
+	SourceRef              string   `json:"sourceRef"`
+	SourceType             string   `json:"sourceType"`
+	Targets                []string `json:"targets,omitempty"`
+	LogPaths               []string `json:"logPaths,omitempty"`
+	Query                  string   `json:"query"`
+	StartAt                string   `json:"startAt"`
+	EndAt                  string   `json:"endAt"`
+	MissingFields          []string `json:"missingFields"`
+	DefaultsApplied        []string `json:"defaultsApplied,omitempty"`
+	FollowUp               []string `json:"followUp,omitempty"`
+	NeedsAIFallback        bool     `json:"needsAIFallback"`
+}
+
+type DiagnosticQueryRequest struct {
+	Org            string              `json:"org"`
+	Repo           string              `json:"repo"`
+	IssueNumber    int64               `json:"issueNumber,omitempty"`
+	Title          string              `json:"title"`
+	Body           string              `json:"body"`
+	CommentItems   []IssueCommentInput `json:"commentItems,omitempty"`
+	DefaultProject string              `json:"defaultProject"`
+	CreatedAt      string              `json:"createdAt,omitempty"`
+	ImageURLs      []string            `json:"imageUrls,omitempty"`
+}
+
+type DiagnosticQueryResponse struct {
+	Preview  DiagnosticPreviewResponse `json:"preview"`
+	Evidence EvidenceSummary           `json:"evidence"`
+}
+
+type DiagnosticDryRunRequest struct {
+	Org            string              `json:"org"`
+	Repo           string              `json:"repo"`
+	IssueNumber    int64               `json:"issueNumber,omitempty"`
+	Title          string              `json:"title"`
+	Body           string              `json:"body"`
+	CommentItems   []IssueCommentInput `json:"commentItems,omitempty"`
+	DefaultProject string              `json:"defaultProject"`
+	CreatedAt      string              `json:"createdAt,omitempty"`
+	ImageURLs      []string            `json:"imageUrls,omitempty"`
+}
+
+type DiagnosticDryRunResponse struct {
+	Action    string                    `json:"action"`
+	Writeback bool                      `json:"writeback"`
+	Reason    string                    `json:"reason,omitempty"`
+	Preview   DiagnosticPreviewResponse `json:"preview"`
 }
 
 type ApprovalDecisionRequest struct {

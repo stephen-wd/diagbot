@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 
 import { fetchDashboard } from '$lib/api';
-import { fallbackDashboard } from '$lib/seed';
+import { emptyDashboard } from '$lib/seed';
 import type { DashboardResponse } from '$lib/types';
 
 type DashboardState = {
@@ -14,7 +14,7 @@ function createDashboardStore() {
 	const { subscribe, set, update } = writable<DashboardState>({
 		loading: false,
 		error: null,
-		data: fallbackDashboard
+		data: emptyDashboard
 	});
 
 	return {
@@ -28,7 +28,7 @@ function createDashboardStore() {
 				set({
 					loading: false,
 					error: error instanceof Error ? error.message : 'unknown error',
-					data: fallbackDashboard
+					data: emptyDashboard
 				});
 			}
 		}

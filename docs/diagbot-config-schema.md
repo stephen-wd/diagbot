@@ -110,6 +110,52 @@ global:
     max_lookback_days: 7
     allow_ai_to_decide_prod_collection: false
 
+  security:
+    audit_log_enabled: true
+    google_workspace:
+      hosted_domains:
+        - example.com
+    roles:
+      - name: platform-admin
+        actions:
+          - "*"
+        scopes:
+          - all: true
+      - name: order-project-reader
+        actions:
+          - issue.read
+          - run.read
+          - approval.read
+          - evidence.read
+          - artifact.read
+          - diagnostic.run
+        scopes:
+          - projects:
+              - order-service
+    bindings:
+      - name: admin-binding
+        subjects:
+          - admin
+        roles:
+          - platform-admin
+      - name: order-reader-binding
+        subjects:
+          - engineer@example.com
+        roles:
+          - order-project-reader
+    viewers:
+      - username: admin
+        password_env: DIAGBOT_ADMIN_PASSWORD
+        allow_all: true
+      - username: engineer@example.com
+        allowed_projects:
+          - order-service
+
+`roles` and `bindings` are the preferred permission-matrix inputs. `viewers`
+remain supported for authentication and backward compatibility; existing
+`allow_all`, `allowed_projects`, and `allowed_repos` entries are mapped into the
+same authorization engine automatically.
+
 repos:
   - org: acme
     repo: order-service
@@ -222,6 +268,20 @@ policies:
     redacted_artifact_days: 30
     analysis_days: 180
 ```
+
+Google Workspace 登录所需的敏感配置不建议放进 YAML，而应通过运行时环境变量提供：
+
+1. `GOOGLE_OAUTH_CLIENT_ID`
+2. `GOOGLE_OAUTH_CLIENT_SECRET`
+3. `AUTH_SESSION_SECRET`
+4. `PUBLIC_BASE_URL`
+
+其中：
+
+1. `GOOGLE_OAUTH_CLIENT_ID` 和 `GOOGLE_OAUTH_CLIENT_SECRET` 用于 OAuth 2.0 web application。
+2. `AUTH_SESSION_SECRET` 用于签名登录后的 session cookie。
+3. `PUBLIC_BASE_URL` 必须是用户实际访问 DiagBot 的外网地址，Google Cloud Console 里的 redirect URI 应配置为：
+   `https://your-diagbot-host/auth/google/callback`
 
 ## 5. Repo 级配置要点
 

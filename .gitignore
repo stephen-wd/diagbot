@@ -1,8 +1,11 @@
 .DS_Store
 .idea/
 .vscode/
+.claude/
 
 bin/
+/api
+/worker
 dist/
 coverage/
 .data/
@@ -12,3 +15,4 @@ web/.svelte-kit/
 web/package-lock.json
 internal/ui/static/*
 !internal/ui/static/.keep
+docs/claude-analysis.txt

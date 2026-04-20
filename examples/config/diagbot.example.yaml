@@ -17,11 +17,78 @@ global:
       failed: "diag/failed"
     bot_comment_marker: "<!-- diagbot:summary-comment -->"
   parsing:
-    mode: rule_first
+    mode: ai_first
     ai_fallback_enabled: true
     ai_confidence_threshold: 0.80
     max_lookback_days: 7
     allow_ai_to_decide_prod_collection: false
+  security:
+    audit_log_enabled: false
+    google_workspace:
+      hosted_domains:
+        - example.com
+    roles:
+      - name: platform-admin
+        actions:
+          - "*"
+        scopes:
+          - all: true
+      - name: order-project-reader
+        actions:
+          - issue.read
+          - run.read
+          - approval.read
+          - evidence.read
+          - artifact.read
+          - diagnostic.run
+        scopes:
+          - projects:
+              - order-service
+      - name: diagbot-repo-reader
+        actions:
+          - issue.read
+          - run.read
+          - approval.read
+          - evidence.read
+          - artifact.read
+          - diagnostic.run
+        scopes:
+          - repos:
+              - org: stephen-wd
+                repo: diagbot
+    bindings:
+      - name: admin-binding
+        subjects:
+          - admin
+        roles:
+          - platform-admin
+      - name: order-reader-binding
+        subjects:
+          - order-reader
+          - engineer@example.com
+        roles:
+          - order-project-reader
+      - name: diagbot-reader-binding
+        subjects:
+          - diagbot-reader
+        roles:
+          - diagbot-repo-reader
+    viewers:
+      - username: admin
+        password_env: DIAGBOT_ADMIN_PASSWORD
+        allow_all: true
+      - username: order-reader
+        password_env: DIAGBOT_ORDER_READER_PASSWORD
+        allowed_projects:
+          - order-service
+      - username: diagbot-reader
+        password_env: DIAGBOT_DIAGBOT_READER_PASSWORD
+        allowed_repos:
+          - org: stephen-wd
+            repo: diagbot
+      - username: engineer@example.com
+        allowed_projects:
+          - order-service
 
 repos:
   - org: acme
@@ -58,6 +125,18 @@ repos:
         - sre
         - team-order-leads
 
+  - org: WeDevote
+    repo: rhema
+    enabled: true
+    default_project: rhema
+    parser_contract: v1
+
+  - org: stephen-wd
+    repo: diagbot
+    enabled: true
+    default_project: diagbot
+    parser_contract: v1
+
 projects:
   - key: order-service
     display_name: Order Service
@@ -65,36 +144,126 @@ projects:
       - org: acme
         repo: order-service
         mode: primary
+    defaults:
+      severity: sev3
+      time_ranges:
+        default: 2h
+        prod: 30m
+        test: 2h
+        dev: 4h
+    requirements:
+      require_environment: true
+      require_time_range: false
+      require_identifier_or_symptom: true
     environments:
       dev:
-        source_ref: loki-order-dev
+        source_ref: ssh-order-dev
         approval_policy: auto
       test:
-        source_ref: loki-order-test
+        source_ref: ssh-order-test
         approval_policy: auto
       prod:
-        source_ref: loki-order-prod
-        approval_policy: team-approval
+        source_ref: ssh-order-prod
+        approval_policy: post-snapshot-review
+        llm_allowed: false
+
+  - key: diagbot
+    display_name: DiagBot
+    repo_bindings:
+      - org: stephen-wd
+        repo: diagbot
+        mode: primary
+    defaults:
+      severity: sev3
+      time_ranges:
+        default: 2h
+        prod: 30m
+        test: 2h
+        dev: 4h
+    requirements:
+      require_environment: true
+      require_time_range: false
+      require_identifier_or_symptom: true
+    environments:
+      dev:
+        source_ref: ssh-diagbot-dev
+        approval_policy: auto
+      test:
+        source_ref: ssh-diagbot-test
+        approval_policy: auto
+      prod:
+        source_ref: ssh-diagbot-prod
+        approval_policy: post-snapshot-review
         llm_allowed: false
 
 log_sources:
-  - ref: loki-order-dev
-    type: loki
-    selector_template: '{service_name="order-service",deployment_environment_name="dev"}'
+  - ref: ssh-order-dev
+    type: ssh_file
+    bastion: bastion-dev.internal
+    hosts:
+      - deploy@10.10.1.11
+      - deploy@10.10.1.12
+    log_paths:
+      - /var/log/order-service/app.log
+      - /data/logs/order-service/*.log
     timeout_seconds: 20
-    max_lines: 2000
+    max_lines: 800
 
-  - ref: loki-order-test
-    type: loki
-    selector_template: '{service_name="order-service",deployment_environment_name="test"}'
+  - ref: ssh-order-test
+    type: ssh_file
+    bastion: bastion-test.internal
+    hosts:
+      - deploy@10.20.1.21
+    log_paths:
+      - /var/log/order-service/app.log
+      - /data/logs/order-service/*.log
     timeout_seconds: 20
-    max_lines: 2000
+    max_lines: 800
 
-  - ref: loki-order-prod
-    type: loki
-    selector_template: '{service_name="order-service",deployment_environment_name="prod"}'
+  - ref: ssh-order-prod
+    type: ssh_file
+    bastion: bastion-prod.internal
+    hosts:
+      - deploy@10.30.1.31
+      - deploy@10.30.1.32
+      - deploy@10.30.1.33
+    log_paths:
+      - /var/log/order-service/app.log
+      - /data/logs/order-service/*.log
     timeout_seconds: 15
-    max_lines: 1000
+    max_lines: 500
+
+  - ref: ssh-diagbot-dev
+    type: ssh_file
+    ssh_port: 2022
+    hosts:
+      - diagbot-logread@192.155.85.103
+    log_paths:
+      - /home/themartian/servers/logs/log_rhema.log
+    timeout_seconds: 20
+    max_lines: 800
+
+  - ref: ssh-diagbot-test
+    type: ssh_file
+    bastion: bastion-test.internal
+    hosts:
+      - deploy@diagbot-test.internal
+    log_paths:
+      - /var/log/diagbot/app.log
+      - /data/logs/diagbot/*.log
+    timeout_seconds: 20
+    max_lines: 800
+
+  - ref: ssh-diagbot-prod
+    type: ssh_file
+    bastion: bastion-prod.internal
+    hosts:
+      - deploy@diagbot-prod.internal
+    log_paths:
+      - /var/log/diagbot/app.log
+      - /data/logs/diagbot/*.log
+    timeout_seconds: 15
+    max_lines: 500
 
 policies:
   retention:

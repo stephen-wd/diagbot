@@ -1,5 +1,24 @@
 import type { DashboardResponse } from '$lib/types';
 
+export const emptyDashboard: DashboardResponse = {
+	stats: {
+		repositories: 0,
+		openIssues: 0,
+		queuedRuns: 0,
+		awaitingApprovals: 0
+	},
+	config: {
+		organizations: 0,
+		repositories: 0,
+		projects: 0,
+		logSources: 0
+	},
+	issues: [],
+	runs: [],
+	approvals: [],
+	recent: []
+};
+
 export const fallbackDashboard: DashboardResponse = {
 	stats: {
 		repositories: 2,
@@ -23,9 +42,10 @@ export const fallbackDashboard: DashboardResponse = {
 			project: 'order-service',
 			environment: 'prod',
 			severity: 'sev2',
-			status: 'awaiting_approval',
+			status: 'collecting',
 			openedBy: 'alice',
-			updatedAt: new Date().toISOString()
+			updatedAt: new Date().toISOString(),
+			evidenceCount: 0
 		},
 		{
 			id: 2,
@@ -38,14 +58,15 @@ export const fallbackDashboard: DashboardResponse = {
 			severity: 'sev3',
 			status: 'collecting',
 			openedBy: 'bob',
-			updatedAt: new Date().toISOString()
+			updatedAt: new Date().toISOString(),
+			evidenceCount: 1
 		}
 	],
 	runs: [
 		{
 			id: 1001,
 			issueRef: 'acme/order-service#142',
-			status: 'blocked',
+			status: 'queued',
 			triggerType: 'issue_opened',
 			requestedBy: 'alice',
 			approvalStatus: 'pending',
